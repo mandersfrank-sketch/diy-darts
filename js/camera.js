@@ -17,7 +17,7 @@
 
   let PH = 450, running = false, mode = 'idle';
   let calPts = [], Hn = null, Hi = null, detector = null;
-  let drag = null, lastProc = 0, turn = [], tips = [], boardState = '';
+  let drag = null, lastProc = 0, turn = [], tips = [], boardState = '', boardFull = false;
   let settings = Object.assign({ sens: 30, tipDir: 'auto', code: '' }, readJSON(LS_SET));
 
   function readJSON(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
@@ -36,7 +36,7 @@
   if (settings.code) client.connect(settings.code);
 
   function onBoardMsg(m) {
-    if (m.type === 'state') { boardState = m.text || ''; }
+    if (m.type === 'state') { boardState = m.text || ''; boardFull = !!m.full; if (detector) detector.extFull = boardFull; }
     if (m.type === 'reset') { if (detector && lastGray) { detector.reset(lastGray); turn = []; tips = []; renderTurn(); } }
   }
 
@@ -139,6 +139,7 @@
       span: Math.round(rad * 0.6),
     });
     detector.setMask(mask);
+    detector.extFull = boardFull;
     turn = []; tips = []; renderTurn();
     mode = 'play';
   }
@@ -181,7 +182,7 @@
     if (detector && lastGray) { detector.reset(lastGray); turn = []; tips = []; renderTurn(); setStatus('Nieuwe referentie: klaar om te gooien'); }
   };
   $('takeoutBtn').onclick = () => {
-    if (detector && lastGray) detector.reset(lastGray);
+    if (detector && lastGray) detector.forceTakeout(lastGray);
     doTakeout();
   };
 
@@ -207,14 +208,14 @@
     if (ev.type === 'ready') setStatus('✅ Klaar — gooi maar!');
     else if (ev.type === 'obstructed') setStatus('🙋 Iemand voor het bord…');
     else if (ev.type === 'clear') setStatus('✅ Klaar — gooi maar!');
-    else if (ev.type === 'fallout') setStatus('Er lijkt een dart uit het bord gevallen — niet geteld');
+    else if (ev.type === 'removing') setStatus('✋ Darts worden weggehaald…');
     else if (ev.type === 'changed') { setStatus('Beeld veranderd → nieuwe referentie. Darts deels weggehaald? Gebruik "Darts weggehaald".'); }
     else if (ev.type === 'takeout') doTakeout();
     else if (ev.type === 'dart') {
       const b = G.apply(Hi, ev.tip[0] / PW, ev.tip[1] / PH);
       registerDart(ev.tip, b, ev.conf, false);
     }
-    if (ev.type === 'dart' || ev.type === 'noise' || ev.type === 'obstructed' || ev.type === 'changed') {
+    if (ev.type === 'dart' || ev.type === 'noise' || ev.type === 'obstructed' || ev.type === 'changed' || ev.type === 'removing') {
       if (detector.lastBin) paintDebug(detector.lastBin);
     }
   }

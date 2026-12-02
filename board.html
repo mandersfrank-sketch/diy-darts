@@ -16,76 +16,100 @@
       <span class="pill"><span class="dot" id="netDot"></span><span id="netText">Starten…</span></span>
     </div>
     <div class="row">
+      <span class="pill" id="gameTitle"></span>
       <button id="newCodeBtn" class="ghost small">Nieuwe code</button>
+      <a href="stats.html"><button>📊 Stats</button></a>
       <button id="setupBtn">⚙︎ Nieuw spel</button>
     </div>
   </div>
 
   <div>
+    <div class="muted small" id="matchSub" style="margin-bottom:6px"></div>
     <div class="players" id="players"></div>
     <div class="turn" style="margin-top:12px">
       <div class="row" style="justify-content:space-between">
-        <div><span class="muted">Beurt van</span> <b id="turnName">—</b></div>
-        <div class="turnsum" id="turnSum">0</div>
+        <div><span class="muted">Aan de beurt:</span> <b id="turnName">—</b></div>
+        <div class="turnsum" id="turnSum"></div>
       </div>
       <div class="darts3" id="darts3"></div>
-      <div class="muted small">Tik op een pijl om hem te verbeteren.</div>
-      <div class="checkout" id="checkout"></div>
+      <div class="checkout" id="hint"></div>
+      <div class="prev" id="prevRow"></div>
       <div class="actions">
-        <button id="addBtn">＋ Dart handmatig</button>
-        <button id="undoBtn">↶ Ongedaan maken</button>
-        <button id="nextBtn" class="primary">Volgende speler ➜</button>
+        <button id="undoBtn">↶ Ongedaan</button>
         <button id="missBtn">Mis (0)</button>
+        <button id="addBtn">＋ Pijl invoeren</button>
+        <button id="nextBtn" class="primary">Volgende ➜</button>
       </div>
     </div>
+    <div class="panel small" id="tablePanel" style="margin-top:12px;display:none"><table class="stats" id="gameTable"></table></div>
   </div>
 
   <div>
     <svg class="dartboard" id="svgBoard" viewBox="-205 -205 410 410"></svg>
-    <div class="panel small" style="margin-top:10px">
-      <table class="stats" id="stats"></table>
-    </div>
+    <div class="panel small" id="statsPanel" style="margin-top:10px;display:none"><table class="stats" id="stats"></table></div>
   </div>
 </div>
 
-<!-- Dart verbeteren / toevoegen -->
+<!-- Pijl verbeteren -->
 <div class="modal" id="editModal">
-  <div class="box">
-    <div class="row" style="justify-content:space-between"><b id="editTitle">Dart verbeteren</b><button class="ghost" id="editClose">✕</button></div>
-    <div class="mults" style="margin-top:10px">
-      <button data-m="1" class="sel">Single</button><button data-m="2">Double</button><button data-m="3">Triple</button>
+  <div class="box wide">
+    <div class="row" style="justify-content:space-between">
+      <b id="editTitle">Pijl verbeteren</b>
+      <button class="ghost" id="editClose">✕</button>
     </div>
-    <div class="keypad" id="keypad"></div>
+    <div class="muted small" id="altLabel">Bedoelde je:</div>
+    <div class="alts" id="alts"></div>
+    <div class="muted small" style="margin-top:6px">…of tik op het bord waar de pijl écht zit:</div>
+    <svg class="dartboard tap" id="tapBoard" viewBox="-205 -205 410 410"></svg>
+    <details id="kpDetails">
+      <summary>Toetsenbord</summary>
+      <div class="mults" style="margin-top:8px">
+        <button data-m="1" class="sel">Single</button><button data-m="2">Double</button><button data-m="3">Triple</button>
+      </div>
+      <div class="keypad" id="keypad"></div>
+    </details>
+    <div class="row" style="margin-top:10px"><button class="warn" id="delDart">🗑 Pijl verwijderen</button></div>
   </div>
 </div>
 
 <!-- Nieuw spel -->
 <div class="modal" id="setupModal">
-  <div class="box">
-    <b style="font-size:20px">Nieuw spel</b>
-    <div class="setup-players" id="setupPlayers" style="margin-top:12px"></div>
-    <div class="row" style="margin-bottom:10px">
+  <div class="box wide">
+    <div class="row" style="justify-content:space-between"><b style="font-size:20px">Nieuw spel</b><button class="ghost" id="setupClose">✕</button></div>
+
+    <div class="section">Spel</div>
+    <div class="gamegrid" id="gameGrid"></div>
+    <div id="gameOpts" class="opts"></div>
+
+    <div class="section">Spelers</div>
+    <div id="savedWrap"><div class="muted small">Opgeslagen spelers (tik om toe te voegen/weg te halen):</div><div class="alts small-chips" id="savedPlayers"></div></div>
+    <label class="row small"><input type="checkbox" id="teamsOn"> In teams spelen</label>
+    <div id="setupPlayers" class="setup-players"></div>
+    <div class="row" style="margin:6px 0 4px">
       <button id="addPlayer" class="ghost">+ speler</button>
-      <button id="remPlayer" class="ghost">− speler</button>
+      <button id="addBot" class="ghost">+ bot</button>
     </div>
-    <div class="row" style="margin-bottom:10px">
-      <label>Start <select id="startScore"><option>301</option><option selected>501</option><option>701</option></select></label>
-      <label><input type="checkbox" id="doubleOut" checked> Double out</label>
-      <label><input type="checkbox" id="voice" checked> Caller (stem)</label>
-    </div>
-    <button class="primary" id="startGame" style="width:100%">Start</button>
+    <div class="muted small" id="teamInfo"></div>
+
+    <div class="section">Overig</div>
+    <label class="row small"><input type="checkbox" id="voice" checked> Caller (stem)</label>
+
+    <button class="primary" id="startGame" style="width:100%;margin-top:12px">Start</button>
   </div>
 </div>
 
-<!-- Leg gewonnen -->
+<!-- Leg / spel afgelopen -->
 <div class="modal" id="winModal">
   <div class="box" style="text-align:center">
-    <div class="muted">Game shot!</div>
+    <div class="muted" id="winKind">Game shot!</div>
     <div class="big" id="winName"></div>
     <div id="winInfo" class="muted"></div>
     <div class="row" style="justify-content:center;margin-top:14px">
-      <button id="undoWin">↶ Toch niet (ongedaan)</button>
+      <button id="undoWin">↶ Toch niet</button>
       <button class="primary" id="nextLeg">Volgende leg</button>
+      <button class="primary" id="again">Nog een keer</button>
+      <button id="toSetup">Nieuw spel</button>
+      <a href="stats.html"><button>📊 Stats</button></a>
     </div>
   </div>
 </div>
@@ -95,7 +119,9 @@
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="js/geom.js"></script>
 <script src="js/net.js"></script>
-<script src="js/game.js"></script>
+<script src="js/games.js"></script>
+<script src="js/store.js"></script>
+<script src="js/boardsvg.js"></script>
 <script src="js/board.js"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@
       this.mask = null; this.maskIdx = null; this.sampleIdx = null;
       this.baseline = null; this.empty = null; this.prev = null;
       this.stable = 0; this.obstructed = false;
+      this.dartsIn = 0; this.load = 0; this.extFull = false;
       this.lastMotion = 0; this.lastBin = null; this.lastDart = null;
     }
 
@@ -43,6 +44,7 @@
       this.empty = gray.slice();
       this.obstructed = false;
       this.stable = 0;
+      this.dartsIn = 0; this.load = 0;
     }
 
     // Verschilbeeld met compensatie voor helderheidsverschuiving (auto-belichting van de camera)
@@ -85,25 +87,55 @@
         if (this.obstructed) { this.obstructed = false; return { type: 'clear' }; }
         return null;
       }
+
+      // Zitten er darts in het bord en lijkt het beeld nu weer op het lege bord? Dan zijn ze eruit gehaald.
+      // (Werkt ook als je ze één voor één met alleen je hand eruit trekt.)
+      if (this.dartsIn > 0) {
+        const e = this.diffMap(gray, this.empty);
+        if (e.n < Math.max(this.opts.minDartPx * 2, this.load * 0.3)) {
+          this.lastBin = e.bin;
+          return this._takeout(gray);
+        }
+      }
+
       if (d.n > large) { this.obstructed = true; return { type: 'obstructed', n: d.n }; }
 
       if (this.obstructed) {
-        // Er stond iemand voor het bord en nu is het beeld anders: zijn de darts eruit gehaald?
+        // Er stond iemand voor het bord en het beeld is anders, maar het bord is nog niet leeg
         this.obstructed = false;
-        const e = this.diffMap(gray, this.empty);
         this.baseline = gray.slice();
-        if (e.n < this.opts.minDartPx * 2) { this.empty = gray.slice(); return { type: 'takeout' }; }
         return { type: 'changed', n: d.n };
       }
 
-      // Is een dart juist verdwenen (eruit gevallen)? Dan lijkt dat stuk weer op het lege bord.
-      if (this.isRemoval(gray, d.bin)) { this.baseline = gray.slice(); return { type: 'fallout', n: d.n }; }
+      // Beurt is vol (3 pijlen / bust / uit): elke verandering is nu weghalen, geen nieuwe dart
+      if (this.extFull || this.dartsIn >= 3) {
+        this.baseline = gray.slice();
+        return { type: 'removing', n: d.n };
+      }
+
+      // Is een dart juist verdwenen? Dan lijkt dat stuk weer op het lege bord.
+      if (this.isRemoval(gray, d.bin)) {
+        this.baseline = gray.slice();
+        this.dartsIn = Math.max(0, this.dartsIn - 1);
+        return { type: 'removing', n: d.n };
+      }
       const dart = this.findDart(d.bin);
       this.baseline = gray.slice();
       if (!dart) return { type: 'noise', n: d.n };
+      this.dartsIn++;
+      this.load = this.diffMap(gray, this.empty).n;
       this.lastDart = dart;
       return Object.assign({ type: 'dart', n: d.n }, dart);
     }
+
+    _takeout(gray) {
+      this.baseline = gray.slice(); this.empty = gray.slice();
+      this.dartsIn = 0; this.load = 0; this.obstructed = false;
+      return { type: 'takeout' };
+    }
+
+    // Handmatig: darts zijn weggehaald, huidig beeld = leeg bord
+    forceTakeout(gray) { return this._takeout(gray); }
 
     isRemoval(gray, bin) {
       const e = this.empty, idx = this.maskIdx, thr = this.opts.diffThresh;

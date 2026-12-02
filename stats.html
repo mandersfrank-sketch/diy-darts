@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>DIY Darts — Statistieken</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="statspage">
+  <div class="row" style="justify-content:space-between">
+    <div class="row"><a href="index.html" class="small">← start</a><a href="board.html" class="small">scorebord</a><b style="font-size:22px">📊 Statistieken</b></div>
+    <div class="row">
+      <select id="period"><option value="0">Altijd</option><option value="30">Laatste 30 dagen</option><option value="7">Laatste 7 dagen</option></select>
+    </div>
+  </div>
+
+  <div class="alts small-chips" id="playerChips" style="margin-top:12px"></div>
+  <div id="empty" class="panel muted" style="display:none;margin-top:12px">Nog geen gespeelde spellen. Speel een spel uit op het scorebord; namen en stats worden dan automatisch opgeslagen.</div>
+
+  <div id="content">
+    <div class="cards" id="cards"></div>
+
+    <div class="two">
+      <div class="panel">
+        <div class="row" style="justify-content:space-between">
+          <b>Heatmap: waar landen je pijlen?</b>
+          <select id="heatGame"></select>
+        </div>
+        <svg class="dartboard" id="heat" viewBox="-205 -205 410 410" style="max-width:460px;margin-top:8px"></svg>
+        <div class="muted small" id="heatInfo"></div>
+      </div>
+      <div class="panel">
+        <b>Meest geraakt</b>
+        <table class="stats" id="topHits"></table>
+        <div style="margin-top:16px"><b>X01-gemiddelde per wedstrijd</b></div>
+        <div id="avgChart"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <b>Per spel</b>
+      <table class="stats" id="perGame"></table>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <b>Laatste spellen</b>
+      <table class="stats" id="recent"></table>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <b>Beheer</b>
+    <div class="row" style="margin-top:8px">
+      <button id="renameBtn">✏️ Naam wijzigen</button>
+      <button id="deleteBtn" class="warn">🗑 Speler verwijderen</button>
+      <button id="exportBtn">⬇️ Back-up downloaden</button>
+      <label class="row" style="cursor:pointer"><span class="pill">⬆️ Back-up terugzetten</span><input type="file" id="importFile" accept=".json,application/json" style="display:none"></label>
+    </div>
+    <div class="muted small" style="margin-top:6px">Stats staan opgeslagen in de browser van dit apparaat. Maak af en toe een back-up, want als je de websitegegevens van Safari wist, zijn ze weg.</div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="js/geom.js"></script>
+<script src="js/games.js"></script>
+<script src="js/store.js"></script>
+<script src="js/boardsvg.js"></script>
+<script src="js/stats.js"></script>
+</body>
+</html>
