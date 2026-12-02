@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>DIY Darts — Camera</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="cam">
+  <header>
+    <div class="row">
+      <a href="index.html" class="small">← terug</a>
+      <b>📷 Camera</b>
+    </div>
+    <div class="row">
+      <span class="pill"><span class="dot" id="netDot"></span><span id="netText">Niet verbonden</span></span>
+    </div>
+  </header>
+
+  <div class="panel row" id="connectRow" style="margin-bottom:8px">
+    <input type="text" id="codeInput" placeholder="Code van scorebord (4 letters)" maxlength="4" style="flex:1;min-width:150px;text-transform:uppercase">
+    <button class="primary" id="connectBtn">Verbind</button>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="banner" id="banner" style="display:none"></div>
+  </div>
+
+  <div class="status" id="status">Start de camera om te beginnen</div>
+  <div class="events" id="events"></div>
+
+  <div class="row" id="calibRow" style="display:none;margin-bottom:8px">
+    <button class="primary" id="calibSave">✅ Kalibratie opslaan</button>
+    <button id="calibRedo">↺ Opnieuw tikken</button>
+    <button class="ghost" id="calibCancel">Annuleren</button>
+  </div>
+
+  <div class="row" id="mainRow">
+    <button class="primary" id="startBtn">▶ Start camera</button>
+    <button id="calibBtn" disabled>🎯 Kalibreren</button>
+    <button id="emptyBtn" disabled>🧹 Bord is leeg (reset)</button>
+    <button id="takeoutBtn" disabled>✋ Darts weggehaald</button>
+  </div>
+
+  <div class="panel controls" style="margin-top:10px">
+    <label>Gevoeligheid
+      <input type="range" id="sens" min="12" max="70" step="1" value="30">
+      <span id="sensVal" class="muted small"></span>
+    </label>
+    <label>Richting van de dartpunt in beeld
+      <select id="tipDir">
+        <option value="auto">Automatisch (dunne kant = punt)</option>
+        <option value="up">Punt wijst omhoog in beeld</option>
+        <option value="down">Punt wijst omlaag in beeld</option>
+        <option value="left">Punt wijst naar links in beeld</option>
+        <option value="right">Punt wijst naar rechts in beeld</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="debug"> Debug: toon detectie (rood)</label>
+    <label><input type="checkbox" id="testMode"> Testmodus: tik = dart</label>
+    <details>
+      <summary>Uitleg & tips</summary>
+      <ul class="small muted">
+        <li>Zet de telefoon stevig vast (statief/houder), ca. 1–1,5 m van het bord, iets schuin van onder of opzij. Hij mag daarna niet meer bewegen.</li>
+        <li>Kalibreren: tik op de <b>buitenkant van de dubbelring</b>, precies in het midden van de 20, 6, 3 en 11. Daarna kun je de punten verslepen tot de groene lijnen precies op de draden liggen.</li>
+        <li>Goed, gelijkmatig licht helpt het meest (een ringlamp rond het bord is ideaal). Geen flikkerende tl-lampen.</li>
+        <li>Gooi pas als de status "Klaar" zegt. Haal je darts weg na 3 pijlen: dat wordt automatisch herkend als je weer uit beeld bent.</li>
+        <li>Herkent hij de verkeerde kant als punt? Kies de richting hierboven handmatig.</li>
+      </ul>
+    </details>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/geom.js"></script>
+<script src="js/detect.js"></script>
+<script src="js/net.js"></script>
+<script src="js/camera.js"></script>
+</body>
+</html>
