@@ -126,3 +126,15 @@ table.stats td, table.stats th { padding: 6px; border-bottom: 1px solid var(--li
 .bar { height: 8px; background: var(--accent); border-radius: 4px; }
 .custombot { display: flex; gap: 10px; flex-wrap: wrap; margin: -2px 0 8px 8px; font-size: 13px; color: var(--muted); }
 .custombot input { width: 80px; padding: 6px 8px; }
+/* camera: compacter op een staande telefoon */
+details.settings { display: block; }
+details.settings > summary { cursor: pointer; list-style: none; }
+details.settings > label, details.settings > div, details.settings > details { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+details.settings > details { display: block; }
+@media (max-width: 600px) {
+  .cam { padding: 6px; }
+  .cam header { margin-bottom: 4px; }
+  .cam .row button, .cam .row select { padding: 8px 10px; font-size: 14px; }
+  .status { font-size: 17px; margin: 6px 0 2px; }
+  .events { margin: 4px 0 6px; }
+}

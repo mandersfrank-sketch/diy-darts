@@ -21,10 +21,17 @@
   let settings = Object.assign({ sens: 35, tipDir: 'auto', code: '', calN: 9, minSize: 1, zoom: 1, zx: 0.5, zy: 0.5, res: '1440' }, readJSON(LS_SET));
   const RES = { 1080: [1920, 1080], 1440: [2560, 1440], 2160: [3840, 2160] };
   // Uitsnede van het camerabeeld (digitale zoom). Alles (kalibratie, detectie) werkt binnen deze uitsnede.
+  // Staat de telefoon rechtop (staand beeld)? Dan tonen we een vierkant stuk: even breed, minder hoog.
+  // Een dartbord is rond, dus er valt niks nuttigs weg; met slepen (🔍 Zoom) kun je het omhoog/omlaag schuiven.
+  function baseBox() {
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    return vw < vh ? { w: 1, h: vw / vh } : { w: 1, h: 1 };
+  }
   function crop() {
-    const z = Math.max(1, settings.zoom || 1), w = 1 / z, h = 1 / z;
+    const z = Math.max(1, settings.zoom || 1), b = baseBox(), w = b.w / z, h = b.h / z;
     return { x: Math.min(1 - w, Math.max(0, settings.zx - w / 2)), y: Math.min(1 - h, Math.max(0, settings.zy - h / 2)), w, h };
   }
+  function cropAspect() { const b = baseBox(); return (b.h * video.videoHeight) / (b.w * video.videoWidth); } // hoogte/breedte van het beeld
   if (settings.sens === 30 && !settings.v2) { settings.sens = 35; } settings.v2 = true;
   let calSet = G.calibSet(settings.calN), baseMinDart = 25;
 
@@ -76,17 +83,18 @@
       await video.play();
     } catch (e) { setStatus('Geen toegang tot de camera: ' + e.message); return; }
     await new Promise((r) => (video.videoWidth ? r() : video.addEventListener('loadedmetadata', r, { once: true })));
-    PH = Math.round((PW * video.videoHeight) / video.videoWidth);
+    PH = Math.round(PW * cropAspect());
     proc.width = PW; proc.height = PH; dbg.width = PW; dbg.height = PH;
     const dw = Math.min(1280, video.videoWidth);
-    view.width = dw; view.height = Math.round((dw * video.videoHeight) / video.videoWidth);
+    view.width = dw; view.height = Math.round(dw * cropAspect());
     running = true;
     $('startBtn').style.display = 'none';
     ['calibBtn', 'emptyBtn', 'takeoutBtn', 'zoomBtn'].forEach((id) => ($(id).disabled = false));
     $('resInfo').textContent = `Camera: ${video.videoWidth}×${video.videoHeight}`;
     keepAwake();
     const saved = readJSON(LS_CAL);
-    if (saved.pts && saved.pts.length >= 4 && Math.abs(saved.aspect - video.videoWidth / video.videoHeight) < 0.02) {
+    const portrait = video.videoWidth < video.videoHeight;
+    if (saved.pts && saved.pts.length >= 4 && Math.abs(saved.aspect - video.videoWidth / video.videoHeight) < 0.02 && (!portrait || (saved.crop && saved.crop.v === 2))) {
       calSet = G.calibSet(saved.n || 4); calPts = saved.pts;
       if (saved.crop) Object.assign(settings, saved.crop); applyCalibration(); setStatus('Kalibratie geladen. Bord leeg? Dan: Klaar om te gooien.');
     } else {
@@ -111,7 +119,7 @@
   };
   $('calibSave').onclick = () => {
     if (calPts.length !== calSet.length) return;
-    try { localStorage.setItem(LS_CAL, JSON.stringify({ pts: calPts, n: calSet.length, aspect: video.videoWidth / video.videoHeight, crop: { zoom: settings.zoom, zx: settings.zx, zy: settings.zy } })); } catch (e) { /* */ }
+    try { localStorage.setItem(LS_CAL, JSON.stringify({ pts: calPts, n: calSet.length, aspect: video.videoWidth / video.videoHeight, crop: { zoom: settings.zoom, zx: settings.zx, zy: settings.zy, v: 2 } })); } catch (e) { /* */ }
     applyCalibration(); showCalibUI(false);
     setStatus('Opgeslagen! Zorg dat het bord leeg is… detectie start.');
   };

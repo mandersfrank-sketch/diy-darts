@@ -54,7 +54,8 @@
     <button id="takeoutBtn" disabled>✋ Darts weggehaald</button>
   </div>
 
-  <div class="panel controls" style="margin-top:10px">
+  <details class="panel controls settings" style="margin-top:10px">
+    <summary><b>⚙︎ Instellingen</b> <span class="muted small">(gevoeligheid, pijlgrootte, debug…)</span></summary>
     <label>Gevoeligheid
       <input type="range" id="sens" min="15" max="80" step="1" value="35">
       <span id="sensVal" class="muted small"></span>
@@ -87,7 +88,7 @@
         <li>Herkent hij de verkeerde kant als punt? Kies de richting hierboven handmatig.</li>
       </ul>
     </details>
-  </div>
+  </details>
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
