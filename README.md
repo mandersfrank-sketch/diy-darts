@@ -52,7 +52,7 @@ Klik **Deploy**. Na ongeveer 20 seconden krijg je een link, bijvoorbeeld `https:
 ## Opstelling en kalibratie
 
 1. Zet de telefoon **stevig vast** (statief of houder), op ongeveer 1 tot 1,5 m van het bord, iets schuin van onder of van opzij, zodat hij niet in de weg zit en het hele bord in beeld heeft. Als de telefoon beweegt, moet je opnieuw kalibreren.
-2. Tik op de **buitenkant van de dubbelring**, precies in het midden van de **20, 6, 3 en 11** (in die volgorde).
+2. Kies **4, 9 of 17 punten** (9 is de aanrader) en tik ze aan in de volgorde die de balk bovenin aangeeft. Meer punten = nauwkeuriger. Bij 9/17 punten wijst een rode streep een punt aan dat niet klopt met de rest.
 3. Versleep de 4 punten tot de groene lijnen precies op de draden liggen. Slepen gaat expres langzaam, en het vergrootglas helpt je om precies te mikken. Klik daarna **Kalibratie opslaan**.
 4. Het bord moet leeg zijn als je opslaat. Wacht op "✅ Klaar, gooi maar!".
 
@@ -85,7 +85,7 @@ Klik **Deploy**. Na ongeveer 20 seconden krijg je een link, bijvoorbeeld `https:
 | Probleem | Oplossing |
 |---|---|
 | Pijlen worden niet herkend | Zet de schuif **Gevoeligheid** lager (bijvoorbeeld 20). Zorg voor meer licht. |
-| Er worden "spookpijlen" herkend | Zet de gevoeligheid hoger (bijvoorbeeld 40). Kijk of er geen flikkerende lamp of bewegende schaduw is. |
+| Er worden "spookpijlen" herkend (bijv. MIS zonder te gooien) | Zet **Min. pijlgrootte** hoger (×1,5 à ×2) en/of de gevoeligheid hoger (40–45). Kijk of er geen flikkerende lamp of bewegende schaduw is. |
 | De score zit er steeds één ring of één segment naast | Kalibreer opnieuw en zet de punten nauwkeuriger. |
 | Hij pakt de verkeerde kant van de dart als punt | Kies bij "Richting van de dartpunt in beeld" handmatig de richting. |
 | Geen verbinding | Beide apparaten moeten internet hebben. Klik op de iPad op "Nieuwe code" en vul die opnieuw in. |

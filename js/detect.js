@@ -4,12 +4,14 @@
   'use strict';
 
   const DEFAULTS = {
-    diffThresh: 30,      // hoeveel een pixel moet veranderen om als "anders" te tellen (0-255)
+    diffThresh: 35,      // hoeveel een pixel moet veranderen om als "anders" te tellen (0-255)
     motionPx: 4,         // zoveel (steekproef)pixels die tussen 2 frames veranderen = beweging
     stableFrames: 5,     // aantal rustige frames voordat we gaan vergelijken (~0,4 s)
     minComp: 6,          // kleinere vlekjes worden genegeerd
     minDartPx: 25,       // minder veranderde pixels dan dit = geen dart
+    minElong: 1.6,       // een dart is langwerpig: lengte/breedte minstens dit (ruis is rond)
     maxDartFrac: 0.08,   // meer dan dit deel van het bordgebied veranderd = hand/lichaam in beeld
+    restoreFrac: 0.55,   // zoveel van de plek van een dart moet weer "leeg bord" zijn = dart weggehaald
     tipDir: 'auto',      // 'auto' | 'up' | 'down' | 'left' | 'right'
     span: 120,           // max. afstand (px) tussen stukjes van dezelfde dart (≈ 0,6 × bordstraal in beeld)
   };
@@ -19,11 +21,12 @@
       this.w = w; this.h = h;
       this.opts = Object.assign({}, DEFAULTS, opts || {});
       this.mask = null; this.maskIdx = null; this.sampleIdx = null;
-      this.baseline = null; this.empty = null; this.prev = null;
+      this.baseline = null; this.empty = null; this.prev = null; this.frames = [];
       this.stable = 0; this.obstructed = false;
-      this.dartsIn = 0; this.load = 0; this.extFull = false;
+      this.regions = []; this.extFull = false;
       this.lastMotion = 0; this.lastBin = null; this.lastDart = null;
     }
+    get dartsIn() { return this.regions.length; }
 
     setMask(mask) {
       this.mask = mask;
@@ -35,7 +38,7 @@
       for (let i = 0; i < mask.length; i++) if (mask[i]) { this.maskIdx[k++] = i; if (k % 3 === 0) s.push(i); }
       this.sampleIdx = Int32Array.from(s);
       this.roiCount = n;
-      this.baseline = null; this.empty = null; this.prev = null; this.stable = 0; this.obstructed = false;
+      this.baseline = null; this.empty = null; this.prev = null; this.frames = []; this.stable = 0; this.obstructed = false; this.regions = [];
     }
 
     // Nieuw referentiebeeld vastleggen (leeg bord)
@@ -44,112 +47,126 @@
       this.empty = gray.slice();
       this.obstructed = false;
       this.stable = 0;
-      this.dartsIn = 0; this.load = 0;
+      this.regions = [];
     }
 
-    // Verschilbeeld met compensatie voor helderheidsverschuiving (auto-belichting van de camera)
-    diffMap(a, b) {
+    offset(a, b) {
       const idx = this.maskIdx;
       let sum = 0;
-      for (let k = 0; k < idx.length; k++) sum += a[idx[k]] - b[idx[k]];
-      const offset = sum / Math.max(1, idx.length);
+      for (let k = 0; k < idx.length; k += 2) sum += a[idx[k]] - b[idx[k]];
+      return sum / Math.max(1, Math.ceil(idx.length / 2));
+    }
+
+    // Verschilbeeld t.o.v. referentie b. Een pixel telt alleen als hij in ALLE recente frames
+    // veranderd is (flikkering/ruis in één frame telt niet), met correctie voor auto-belichting.
+    diffMap(frames, b) {
+      if (!Array.isArray(frames)) frames = [frames];
+      const offs = frames.map((f) => this.offset(f, b));
+      const idx = this.maskIdx;
       const bin = new Uint8Array(this.w * this.h);
       const thr = this.opts.diffThresh, weak = thr * 0.55;
       let n = 0;
       for (let k = 0; k < idx.length; k++) {
         const i = idx[k];
-        const d = Math.abs(a[i] - b[i] - offset);
+        let d = 1e9;
+        for (let f = 0; f < frames.length; f++) { const v = Math.abs(frames[f][i] - b[i] - offs[f]); if (v < d) d = v; }
         if (d > thr) { bin[i] = 2; n++; } else if (d > weak) bin[i] = 1;
       }
-      return { bin, n, offset };
+      return { bin, n };
+    }
+
+    avgFrames() {
+      const fs = this.frames, n = fs.length, out = new Uint8Array(fs[0].length);
+      for (let i = 0; i < out.length; i++) { let s = 0; for (let f = 0; f < n; f++) s += fs[f][i]; out[i] = (s / n + 0.5) | 0; }
+      return out;
+    }
+
+    // Hoeveel van de plek van een dart lijkt weer op het lege bord? (1 pixel speling voor trillen)
+    restoredFrac(cur, region, off) {
+      const e = this.empty, w = this.w, thr = this.opts.diffThresh * 0.7;
+      let back = 0;
+      for (let k = 0; k < region.length; k++) {
+        const i = region[k];
+        let best = 1e9;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const v = Math.abs(cur[i] - e[i + dy * w + dx] - off); if (v < best) best = v;
+        }
+        if (best < thr) back++;
+      }
+      return region.length ? back / region.length : 1;
     }
 
     process(gray) {
       if (!this.mask) return null;
-      if (!this.baseline) { this.reset(gray); this.prev = gray; return { type: 'ready' }; }
+      if (!this.baseline) { this.reset(gray); this.prev = gray; this.frames = [gray]; return { type: 'ready' }; }
 
       // 1. Is het beeld rustig?
       let m = 0;
       const s = this.sampleIdx, prev = this.prev, thr = this.opts.diffThresh;
       for (let k = 0; k < s.length; k++) if (Math.abs(gray[s[k]] - prev[s[k]]) > thr) m++;
       this.prev = gray;
+      this.frames.push(gray); if (this.frames.length > 3) this.frames.shift();
       this.lastMotion = m;
       if (m >= this.opts.motionPx) { this.stable = 0; return null; }
       this.stable++;
-      if (this.stable !== this.opts.stableFrames) return null;
+      const first = this.stable === this.opts.stableFrames;
+      const periodic = this.stable > this.opts.stableFrames && this.stable % 40 === 0; // elke ~3 s rust
+      if (!first && !periodic) return null;
+      return this.evaluate(periodic);
+    }
 
-      // 2. Net rustig geworden: vergelijken met het beeld van vóór de worp
-      const d = this.diffMap(gray, this.baseline);
+    evaluate(periodic) {
+      const cur = this.avgFrames();
+      const d = this.diffMap(this.frames, this.baseline);
       this.lastBin = d.bin;
-      const large = this.opts.maxDartFrac * this.roiCount;
 
+      // A. Zitten er darts in het bord? Kijk per dart of zijn plek weer leeg is.
+      let restored = [];
+      if (this.regions.length) {
+        const off = this.offset(cur, this.empty);
+        restored = this.regions.map((r) => this.restoredFrac(cur, r, off) >= this.opts.restoreFrac);
+        if (restored.every(Boolean)) return this._takeout(cur);
+      }
+
+      // B. Niks (wezenlijks) veranderd
       if (d.n < this.opts.minDartPx) {
+        if (periodic) { this.baseline = cur; if (!this.regions.length) this.empty = cur; } // langzame lichtverandering opvangen
         if (this.obstructed) { this.obstructed = false; return { type: 'clear' }; }
         return null;
       }
+      if (periodic) return null; // nieuwe darts alleen direct na beweging
 
-      // Zitten er darts in het bord en lijkt het beeld nu weer op het lege bord? Dan zijn ze eruit gehaald.
-      // (Werkt ook als je ze één voor één met alleen je hand eruit trekt.)
-      if (this.dartsIn > 0) {
-        const e = this.diffMap(gray, this.empty);
-        if (e.n < Math.max(this.opts.minDartPx * 2, this.load * 0.3)) {
-          this.lastBin = e.bin;
-          return this._takeout(gray);
-        }
+      // C. Iemand (groot) voor het bord
+      if (d.n > this.opts.maxDartFrac * this.roiCount) { this.obstructed = true; return { type: 'obstructed', n: d.n }; }
+
+      // D. Sommige darts eruit gehaald (één voor één)
+      if (restored.some(Boolean)) {
+        this.regions = this.regions.filter((r, i) => !restored[i]);
+        this.baseline = cur; this.obstructed = false;
+        return { type: 'removing', n: d.n, left: this.regions.length };
       }
+      if (this.obstructed) { this.obstructed = false; this.baseline = cur; return { type: 'changed', n: d.n }; }
 
-      if (d.n > large) { this.obstructed = true; return { type: 'obstructed', n: d.n }; }
+      // E. Beurt is vol (3 pijlen / bust / uit): verandering = weghalen, geen nieuwe dart
+      if (this.extFull || this.regions.length >= 3) { this.baseline = cur; return { type: 'removing', n: d.n, left: this.regions.length }; }
 
-      if (this.obstructed) {
-        // Er stond iemand voor het bord en het beeld is anders, maar het bord is nog niet leeg
-        this.obstructed = false;
-        this.baseline = gray.slice();
-        return { type: 'changed', n: d.n };
-      }
-
-      // Beurt is vol (3 pijlen / bust / uit): elke verandering is nu weghalen, geen nieuwe dart
-      if (this.extFull || this.dartsIn >= 3) {
-        this.baseline = gray.slice();
-        return { type: 'removing', n: d.n };
-      }
-
-      // Is een dart juist verdwenen? Dan lijkt dat stuk weer op het lege bord.
-      if (this.isRemoval(gray, d.bin)) {
-        this.baseline = gray.slice();
-        this.dartsIn = Math.max(0, this.dartsIn - 1);
-        return { type: 'removing', n: d.n };
-      }
+      // F. Nieuwe dart?
       const dart = this.findDart(d.bin);
-      this.baseline = gray.slice();
+      this.baseline = cur;
       if (!dart) return { type: 'noise', n: d.n };
-      this.dartsIn++;
-      this.load = this.diffMap(gray, this.empty).n;
+      this.regions.push(dart.region);
       this.lastDart = dart;
       return Object.assign({ type: 'dart', n: d.n }, dart);
     }
 
-    _takeout(gray) {
-      this.baseline = gray.slice(); this.empty = gray.slice();
-      this.dartsIn = 0; this.load = 0; this.obstructed = false;
+    _takeout(cur) {
+      this.baseline = cur.slice(); this.empty = cur.slice();
+      this.regions = []; this.obstructed = false;
       return { type: 'takeout' };
     }
 
     // Handmatig: darts zijn weggehaald, huidig beeld = leeg bord
-    forceTakeout(gray) { return this._takeout(gray); }
-
-    isRemoval(gray, bin) {
-      const e = this.empty, idx = this.maskIdx, thr = this.opts.diffThresh;
-      let sum = 0; for (let k = 0; k < idx.length; k++) sum += gray[idx[k]] - e[idx[k]];
-      const off = sum / Math.max(1, idx.length);
-      let ch = 0, back = 0;
-      for (let k = 0; k < idx.length; k++) {
-        const i = idx[k];
-        if (bin[i] !== 2) continue;
-        ch++;
-        if (Math.abs(gray[i] - e[i] - off) < thr * 0.6) back++;
-      }
-      return ch > 0 && back / ch > 0.7;
-    }
+    forceTakeout(gray) { return this._takeout(this.frames.length ? this.avgFrames() : gray); }
 
     // Verbonden vlekken zoeken (sterk veranderde pixels als zaad, zwak veranderde verbinden).
     // Tussen twee rustige momenten is er maar één dart bijgekomen, dus alle vlekken
@@ -174,34 +191,44 @@
           const x = i % w, y = (i - x) / w;
           for (let dy = -1; dy <= 1; dy++) {
             const yy = y + dy;
-            if (yy < 0 || yy >= h) continue;
+            if (yy < 1 || yy >= h - 1) continue;
             for (let dx = -1; dx <= 1; dx++) {
               const xx = x + dx;
-              if (xx < 0 || xx >= w) continue;
+              if (xx < 1 || xx >= w - 1) continue;
               const j = yy * w + xx;
               if (bin[j] && !label[j]) { label[j] = cur; stack[sp++] = j; }
             }
           }
         }
-        if (strong >= this.opts.minComp) comps.push(px);
+        if (strong >= this.opts.minComp) { px.strong = strong; comps.push(px); }
       }
       if (!comps.length) return null;
-      comps.sort((a, b) => b.length - a.length);
+      comps.sort((a, b) => b.strong - a.strong);
+      // De grootste vlek moet zelf al een behoorlijk stuk dart zijn (geen losse ruispuntjes)
+      if (comps[0].strong < this.opts.minDartPx * 0.5) return null;
       const main = pcaOf(comps[0], w);
-      let pts = comps[0].slice();
+      let pts = comps[0].slice(), strongTot = comps[0].strong;
       const span = this.opts.span;
       for (let c = 1; c < comps.length; c++) {
         const q = comps[c];
-        // kleinste afstand van een pixel van dit stukje tot het zwaartepunt van de grootste vlek
         let best = Infinity;
         for (let k = 0; k < q.length; k += 2) {
           const x = q[k] % w, y = (q[k] - x) / w;
           const dd = Math.hypot(x - main.cx, y - main.cy);
           if (dd < best) best = dd;
         }
-        if (best < span) pts = pts.concat(q);
+        if (best < span) { pts = pts.concat(q); strongTot += q.strong; }
       }
-      return this.tipOf(pts);
+      if (strongTot < this.opts.minDartPx) return null;
+      const all = pcaOf(pts, w);
+      if (all.elong < this.opts.minElong) return null; // rond vlekje = ruis/licht, geen dart
+      const dart = this.tipOf(pts);
+      // plek van deze dart onthouden (voor herkennen van weghalen)
+      const strongPts = pts.filter((i) => bin[i] === 2);
+      const step = Math.max(1, Math.floor(strongPts.length / 800));
+      dart.region = Int32Array.from(strongPts.filter((_, k) => k % step === 0));
+      dart.elong = +all.elong.toFixed(2);
+      return dart;
     }
 
     // Tip bepalen: de dunne kant van de vlek (de flight is breder dan de punt)
@@ -259,7 +286,9 @@
       const t = (x - cx) * ux + (y - cy) * uy;
       if (t < tmin) tmin = t; if (t > tmax) tmax = t;
     }
-    return { cx, cy, ux, uy, tmin, tmax, len: tmax - tmin };
+    const a = (xx + yy) / 2, b = Math.sqrt(((xx - yy) / 2) ** 2 + xy * xy);
+    const l1 = a + b, l2 = Math.max(a - b, 1e-6 + n / 12); // n/12: minimale breedte van 1 pixel
+    return { cx, cy, ux, uy, tmin, tmax, len: tmax - tmin, elong: Math.sqrt(l1 / l2) };
   }
 
   const api = { DartDetector, DEFAULTS };

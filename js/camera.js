@@ -18,7 +18,9 @@
   let PH = 450, running = false, mode = 'idle';
   let calPts = [], Hn = null, Hi = null, detector = null;
   let drag = null, lastProc = 0, turn = [], tips = [], boardState = '', boardFull = false;
-  let settings = Object.assign({ sens: 30, tipDir: 'auto', code: '' }, readJSON(LS_SET));
+  let settings = Object.assign({ sens: 35, tipDir: 'auto', code: '', calN: 9, minSize: 1 }, readJSON(LS_SET));
+  if (settings.sens === 30 && !settings.v2) { settings.sens = 35; } settings.v2 = true;
+  let calSet = G.calibSet(settings.calN), baseMinDart = 25;
 
   function readJSON(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
   function saveSettings() { try { localStorage.setItem(LS_SET, JSON.stringify(settings)); } catch (e) { /* */ } }
@@ -45,6 +47,12 @@
   const sensText = () => { $('sensVal').textContent = settings.sens + (settings.sens < 25 ? ' (gevoelig)' : settings.sens > 45 ? ' (ongevoelig)' : ''); };
   sensText();
   $('sens').oninput = (e) => { settings.sens = +e.target.value; sensText(); saveSettings(); if (detector) detector.opts.diffThresh = settings.sens; };
+  $('minSize').value = settings.minSize;
+  const sizeText = () => { $('minSizeVal').textContent = '×' + (+settings.minSize).toFixed(1) + (settings.minSize > 1.6 ? ' (pakt minder snel iets op)' : settings.minSize < 0.8 ? ' (pakt sneller iets op)' : ''); };
+  sizeText();
+  $('minSize').oninput = (e) => { settings.minSize = +e.target.value; sizeText(); saveSettings(); if (detector) detector.opts.minDartPx = Math.round(baseMinDart * settings.minSize); };
+  $('calN').value = String(settings.calN);
+  $('calN').onchange = () => { settings.calN = +$('calN').value; saveSettings(); startCalibration(); };
   $('tipDir').onchange = (e) => { settings.tipDir = e.target.value; saveSettings(); if (detector) detector.opts.tipDir = settings.tipDir; };
 
   // ---------- camera starten ----------
@@ -71,8 +79,8 @@
     ['calibBtn', 'emptyBtn', 'takeoutBtn'].forEach((id) => ($(id).disabled = false));
     keepAwake();
     const saved = readJSON(LS_CAL);
-    if (saved.pts && saved.pts.length === 4 && Math.abs(saved.aspect - video.videoWidth / video.videoHeight) < 0.02) {
-      calPts = saved.pts; applyCalibration(); setStatus('Kalibratie geladen. Bord leeg? Dan: Klaar om te gooien.');
+    if (saved.pts && saved.pts.length >= 4 && Math.abs(saved.aspect - video.videoWidth / video.videoHeight) < 0.02) {
+      calSet = G.calibSet(saved.n || 4); calPts = saved.pts; applyCalibration(); setStatus('Kalibratie geladen. Bord leeg? Dan: Klaar om te gooien.');
     } else {
       startCalibration();
     }
@@ -87,36 +95,38 @@
   // ---------- kalibratie ----------
   $('calibBtn').onclick = startCalibration;
   $('calibRedo').onclick = startCalibration;
+  $('calibBack').onclick = () => { if (!calPts.length) return; calPts.pop(); mode = 'calib-tap'; updateCalibBanner(); };
   $('calibCancel').onclick = () => {
     const saved = readJSON(LS_CAL);
-    if (saved.pts) { calPts = saved.pts; applyCalibration(); } else { mode = 'idle'; setStatus('Niet gekalibreerd'); }
+    if (saved.pts) { calSet = G.calibSet(saved.n || 4); calPts = saved.pts; applyCalibration(); } else { mode = 'idle'; setStatus('Niet gekalibreerd'); }
     showCalibUI(false);
   };
   $('calibSave').onclick = () => {
-    if (calPts.length !== 4) return;
-    try { localStorage.setItem(LS_CAL, JSON.stringify({ pts: calPts, aspect: video.videoWidth / video.videoHeight })); } catch (e) { /* */ }
+    if (calPts.length !== calSet.length) return;
+    try { localStorage.setItem(LS_CAL, JSON.stringify({ pts: calPts, n: calSet.length, aspect: video.videoWidth / video.videoHeight })); } catch (e) { /* */ }
     applyCalibration(); showCalibUI(false);
     setStatus('Opgeslagen! Zorg dat het bord leeg is… detectie start.');
   };
 
   function startCalibration() {
-    mode = 'calib-tap'; calPts = []; showCalibUI(true); updateCalibBanner();
+    calSet = G.calibSet(settings.calN); mode = 'calib-tap'; calPts = []; showCalibUI(true); updateCalibBanner();
     setStatus('Kalibreren');
   }
   function showCalibUI(on) {
     $('calibRow').style.display = on ? 'flex' : 'none';
     $('mainRow').style.display = on ? 'none' : 'flex';
-    $('calibSave').disabled = calPts.length !== 4;
+    $('calibSave').disabled = calPts.length !== calSet.length;
     if (!on) $('banner').style.display = 'none';
   }
   function updateCalibBanner() {
     const b = $('banner'); b.style.display = 'block';
-    if (mode === 'calib-tap') b.textContent = `Tik ${calPts.length + 1}/4: buitenkant dubbelring, midden van de ${G.CALIB_LABELS[calPts.length]}`;
+    if (mode === 'calib-tap') b.textContent = `Tik ${calPts.length + 1}/${calSet.length}: ${calSet[calPts.length].label}`;
     else b.textContent = 'Versleep de punten tot de groene lijnen op de draden liggen (sleep beweegt langzaam voor precisie). Dan opslaan.';
-    $('calibSave').disabled = calPts.length !== 4;
+    $('calibSave').disabled = calPts.length !== calSet.length;
+    $('calibBack').disabled = !calPts.length;
   }
 
-  function computeH(pts) { const Hm = G.homography(G.CALIB_BOARD, pts); return { Hm, Hinv: G.invert(Hm) }; }
+  function computeH(pts) { const Hm = G.homographyLS(calSet.slice(0, pts.length).map((c) => c.b), pts); return { Hm, Hinv: G.invert(Hm) }; }
 
   function applyCalibration() {
     let r;
@@ -129,12 +139,12 @@
     }
     // Schatting van bordgrootte in pixels om drempels te schalen
     const c = G.apply(Hn, 0, 0);
-    let rad = 0; for (const p of calPts) rad += Math.hypot((p[0] - c[0]) * PW, (p[1] - c[1]) * PH);
+    let rad = 0; for (const b of [[0, 170], [170, 0], [0, -170], [-170, 0]]) { const p = G.apply(Hn, b[0], b[1]); rad += Math.hypot((p[0] - c[0]) * PW, (p[1] - c[1]) * PH); }
     rad /= 4;
     const scale = (rad * rad) / (170 * 170); // px² per mm²
     detector = new Detect.DartDetector(PW, PH, {
       diffThresh: settings.sens, tipDir: settings.tipDir,
-      minDartPx: Math.max(12, Math.round(20 * scale)),
+      minDartPx: Math.round((baseMinDart = Math.max(15, Math.round(28 * scale))) * settings.minSize),
       minComp: Math.max(4, Math.round(6 * scale)),
       span: Math.round(rad * 0.6),
     });
@@ -154,7 +164,7 @@
     const p = normPos(e);
     if (mode === 'calib-tap') {
       calPts.push(p);
-      if (calPts.length === 4) mode = 'calib-adjust';
+      if (calPts.length === calSet.length) mode = 'calib-adjust';
       updateCalibBanner(); return;
     }
     if (mode === 'calib-adjust') {
@@ -208,7 +218,7 @@
     if (ev.type === 'ready') setStatus('✅ Klaar — gooi maar!');
     else if (ev.type === 'obstructed') setStatus('🙋 Iemand voor het bord…');
     else if (ev.type === 'clear') setStatus('✅ Klaar — gooi maar!');
-    else if (ev.type === 'removing') setStatus('✋ Darts worden weggehaald…');
+    else if (ev.type === 'removing') setStatus(ev.left ? `✋ Darts weghalen… (nog ${ev.left} in het bord)` : '✋ Darts weghalen…');
     else if (ev.type === 'changed') { setStatus('Beeld veranderd → nieuwe referentie. Darts deels weggehaald? Gebruik "Darts weggehaald".'); }
     else if (ev.type === 'takeout') doTakeout();
     else if (ev.type === 'dart') {
@@ -254,11 +264,17 @@
     if ($('debug').checked && mode === 'play') vctx.drawImage(dbg, 0, 0, W, H);
 
     let Hd = null;
-    if (calPts.length === 4) { try { Hd = computeH(calPts).Hm; } catch (e) { Hd = null; } }
+    if (calPts.length === calSet.length) { try { Hd = computeH(calPts).Hm; } catch (e) { Hd = null; } }
     if (Hd && (mode !== 'play' || $('debug').checked || $('testMode').checked)) drawBoardOverlay(Hd, W, H);
     else if (Hd) drawBoardOverlay(Hd, W, H, true);
 
     if (mode.startsWith('calib')) {
+      if (Hd && calSet.length > 4) calPts.forEach((p, i) => {
+        // rode streep = waar dit punt volgens de rest van de punten hoort; lang = waarschijnlijk mis-getikt
+        const q = G.apply(Hd, calSet[i].b[0], calSet[i].b[1]);
+        vctx.beginPath(); vctx.moveTo(p[0] * W, p[1] * H); vctx.lineTo(q[0] * W, q[1] * H);
+        vctx.strokeStyle = '#ff3b3b'; vctx.lineWidth = 3; vctx.stroke();
+      });
       calPts.forEach((p, i) => {
         vctx.beginPath(); vctx.arc(p[0] * W, p[1] * H, 10, 0, Math.PI * 2);
         vctx.strokeStyle = '#f2c14e'; vctx.lineWidth = 3; vctx.stroke();

@@ -34,7 +34,9 @@
 
   <div class="row" id="calibRow" style="display:none;margin-bottom:8px">
     <button class="primary" id="calibSave">✅ Kalibratie opslaan</button>
+    <button id="calibBack">↶ Punt terug</button>
     <button id="calibRedo">↺ Opnieuw tikken</button>
+    <select id="calN"><option value="4">4 punten (snel)</option><option value="9">9 punten (aanrader)</option><option value="17">17 punten (nauwkeurigst)</option></select>
     <button class="ghost" id="calibCancel">Annuleren</button>
   </div>
 
@@ -47,8 +49,12 @@
 
   <div class="panel controls" style="margin-top:10px">
     <label>Gevoeligheid
-      <input type="range" id="sens" min="12" max="70" step="1" value="30">
+      <input type="range" id="sens" min="15" max="80" step="1" value="35">
       <span id="sensVal" class="muted small"></span>
+    </label>
+    <label>Min. pijlgrootte
+      <input type="range" id="minSize" min="0.5" max="3" step="0.1" value="1">
+      <span id="minSizeVal" class="muted small"></span>
     </label>
     <label>Richting van de dartpunt in beeld
       <select id="tipDir">
@@ -65,7 +71,8 @@
       <summary>Uitleg & tips</summary>
       <ul class="small muted">
         <li>Zet de telefoon stevig vast (statief/houder), ca. 1–1,5 m van het bord, iets schuin van onder of opzij. Hij mag daarna niet meer bewegen.</li>
-        <li>Kalibreren: tik op de <b>buitenkant van de dubbelring</b>, precies in het midden van de 20, 6, 3 en 11. Daarna kun je de punten verslepen tot de groene lijnen precies op de draden liggen.</li>
+        <li>Kalibreren: kies 4, 9 of 17 punten en tik ze aan zoals de balk bovenin aangeeft. Daarna kun je de punten verslepen tot de groene lijnen precies op de draden liggen. Bij 9/17 punten laat een <b>rode streep</b> zien welk punt niet klopt met de rest: dat punt even goed zetten.</li>
+        <li>Spookpijlen (bijv. "MIS" zonder te gooien)? Zet <b>Min. pijlgrootte</b> hoger of <b>Gevoeligheid</b> hoger. Pakt hij echte pijlen niet op? Andersom.</li>
         <li>Goed, gelijkmatig licht helpt het meest (een ringlamp rond het bord is ideaal). Geen flikkerende tl-lampen.</li>
         <li>Gooi pas als de status "Klaar" zegt. Haal je darts weg na 3 pijlen: dat wordt automatisch herkend als je weer uit beeld bent.</li>
         <li>Herkent hij de verkeerde kant als punt? Kies de richting hierboven handmatig.</li>
