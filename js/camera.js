@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const G = window.Geom;
-  const PW = 800;            // breedte waarop de detectie rekent
+  const PW = 960;            // breedte waarop de detectie rekent
   const ROI_MM = 300;        // rondom het bord meenemen (flights steken uit)
   const PROC_MS = 80;        // ~12 keer per seconde analyseren
   const LS_CAL = 'diydarts.calib.v1';
@@ -18,7 +18,13 @@
   let PH = 450, running = false, mode = 'idle';
   let calPts = [], Hn = null, Hi = null, detector = null;
   let drag = null, lastProc = 0, turn = [], tips = [], boardState = '', boardFull = false;
-  let settings = Object.assign({ sens: 35, tipDir: 'auto', code: '', calN: 9, minSize: 1 }, readJSON(LS_SET));
+  let settings = Object.assign({ sens: 35, tipDir: 'auto', code: '', calN: 9, minSize: 1, zoom: 1, zx: 0.5, zy: 0.5, res: '1440' }, readJSON(LS_SET));
+  const RES = { 1080: [1920, 1080], 1440: [2560, 1440], 2160: [3840, 2160] };
+  // Uitsnede van het camerabeeld (digitale zoom). Alles (kalibratie, detectie) werkt binnen deze uitsnede.
+  function crop() {
+    const z = Math.max(1, settings.zoom || 1), w = 1 / z, h = 1 / z;
+    return { x: Math.min(1 - w, Math.max(0, settings.zx - w / 2)), y: Math.min(1 - h, Math.max(0, settings.zy - h / 2)), w, h };
+  }
   if (settings.sens === 30 && !settings.v2) { settings.sens = 35; } settings.v2 = true;
   let calSet = G.calibSet(settings.calN), baseMinDart = 25;
 
@@ -64,7 +70,7 @@
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: (RES[settings.res] || RES[1440])[0] }, height: { ideal: (RES[settings.res] || RES[1440])[1] } },
       });
       video.srcObject = stream;
       await video.play();
@@ -76,11 +82,13 @@
     view.width = dw; view.height = Math.round((dw * video.videoHeight) / video.videoWidth);
     running = true;
     $('startBtn').style.display = 'none';
-    ['calibBtn', 'emptyBtn', 'takeoutBtn'].forEach((id) => ($(id).disabled = false));
+    ['calibBtn', 'emptyBtn', 'takeoutBtn', 'zoomBtn'].forEach((id) => ($(id).disabled = false));
+    $('resInfo').textContent = `Camera: ${video.videoWidth}×${video.videoHeight}`;
     keepAwake();
     const saved = readJSON(LS_CAL);
     if (saved.pts && saved.pts.length >= 4 && Math.abs(saved.aspect - video.videoWidth / video.videoHeight) < 0.02) {
-      calSet = G.calibSet(saved.n || 4); calPts = saved.pts; applyCalibration(); setStatus('Kalibratie geladen. Bord leeg? Dan: Klaar om te gooien.');
+      calSet = G.calibSet(saved.n || 4); calPts = saved.pts;
+      if (saved.crop) Object.assign(settings, saved.crop); applyCalibration(); setStatus('Kalibratie geladen. Bord leeg? Dan: Klaar om te gooien.');
     } else {
       startCalibration();
     }
@@ -103,7 +111,7 @@
   };
   $('calibSave').onclick = () => {
     if (calPts.length !== calSet.length) return;
-    try { localStorage.setItem(LS_CAL, JSON.stringify({ pts: calPts, n: calSet.length, aspect: video.videoWidth / video.videoHeight })); } catch (e) { /* */ }
+    try { localStorage.setItem(LS_CAL, JSON.stringify({ pts: calPts, n: calSet.length, aspect: video.videoWidth / video.videoHeight, crop: { zoom: settings.zoom, zx: settings.zx, zy: settings.zy } })); } catch (e) { /* */ }
     applyCalibration(); showCalibUI(false);
     setStatus('Opgeslagen! Zorg dat het bord leeg is… detectie start.');
   };
@@ -162,6 +170,7 @@
   view.addEventListener('pointerdown', (e) => {
     if (!running) return;
     const p = normPos(e);
+    if (mode === 'zoom') { panDrag = { start: p, zx: settings.zx, zy: settings.zy }; view.setPointerCapture(e.pointerId); return; }
     if (mode === 'calib-tap') {
       calPts.push(p);
       if (calPts.length === calSet.length) mode = 'calib-adjust';
@@ -180,12 +189,38 @@
     }
   });
   view.addEventListener('pointermove', (e) => {
+    if (panDrag) {
+      const p = normPos(e), c = crop();
+      settings.zx = Math.min(1 - c.w / 2, Math.max(c.w / 2, panDrag.zx - (p[0] - panDrag.start[0]) * c.w));
+      settings.zy = Math.min(1 - c.h / 2, Math.max(c.h / 2, panDrag.zy - (p[1] - panDrag.start[1]) * c.h));
+      return;
+    }
     if (!drag) return;
     const p = normPos(e), f = 0.35;
     calPts[drag.i] = [drag.orig[0] + (p[0] - drag.start[0]) * f, drag.orig[1] + (p[1] - drag.start[1]) * f];
   });
-  const endDrag = () => { drag = null; };
+  let panDrag = null;
+  const endDrag = () => { drag = null; panDrag = null; };
   view.addEventListener('pointerup', endDrag); view.addEventListener('pointercancel', endDrag);
+
+  // ---------- zoom ----------
+  $('zoomBtn').onclick = () => {
+    mode = 'zoom';
+    $('zoomRow').style.display = 'flex'; $('mainRow').style.display = 'none';
+    $('zoomSl').value = settings.zoom; $('zoomVal').textContent = '×' + (+settings.zoom).toFixed(1); $('resSel').value = settings.res;
+    const b = $('banner'); b.style.display = 'block';
+    b.textContent = 'Zoom in tot het bord (met een randje eromheen) het beeld vult. Sleep om te verschuiven.';
+  };
+  $('zoomSl').oninput = (e) => {
+    settings.zoom = +e.target.value; $('zoomVal').textContent = '×' + settings.zoom.toFixed(1);
+    const c = crop(); settings.zx = c.x + c.w / 2; settings.zy = c.y + c.h / 2;
+  };
+  $('resSel').onchange = () => { settings.res = $('resSel').value; saveSettings(); location.reload(); };
+  $('zoomDone').onclick = () => {
+    saveSettings();
+    $('zoomRow').style.display = 'none'; $('mainRow').style.display = 'flex'; $('banner').style.display = 'none';
+    startCalibration(); // andere uitsnede = opnieuw kalibreren
+  };
 
   // ---------- knoppen ----------
   $('emptyBtn').onclick = () => {
@@ -207,7 +242,8 @@
 
   function processFrame() {
     if (video.readyState < 2) return;
-    pctx.drawImage(video, 0, 0, PW, PH);
+    const c = crop(), vw = video.videoWidth, vh = video.videoHeight;
+    pctx.drawImage(video, c.x * vw, c.y * vh, c.w * vw, c.h * vh, 0, 0, PW, PH);
     const d = pctx.getImageData(0, 0, PW, PH).data;
     const gray = new Uint8Array(PW * PH);
     for (let i = 0, j = 0; j < gray.length; i += 4, j++) gray[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
@@ -260,7 +296,8 @@
 
   function draw() {
     const W = view.width, H = view.height;
-    vctx.drawImage(video, 0, 0, W, H);
+    const cr = crop(), vw = video.videoWidth, vh = video.videoHeight;
+    vctx.drawImage(video, cr.x * vw, cr.y * vh, cr.w * vw, cr.h * vh, 0, 0, W, H);
     if ($('debug').checked && mode === 'play') vctx.drawImage(dbg, 0, 0, W, H);
 
     let Hd = null;
@@ -322,8 +359,9 @@
 
   function drawLoupe(p, W, H) {
     const size = Math.round(Math.min(W, H) * 0.42), zoom = 4;
-    const sx = p[0] * video.videoWidth, sy = p[1] * video.videoHeight;
-    const srcW = (size / zoom) * (video.videoWidth / W), srcH = (size / zoom) * (video.videoHeight / H);
+    const c = crop();
+    const sx = (c.x + p[0] * c.w) * video.videoWidth, sy = (c.y + p[1] * c.h) * video.videoHeight;
+    const srcW = (size / zoom) * ((video.videoWidth * c.w) / W), srcH = (size / zoom) * ((video.videoHeight * c.h) / H);
     const dx = p[0] < 0.5 ? W - size - 10 : 10, dy = p[1] < 0.5 ? H - size - 10 : 10;
     vctx.save();
     vctx.drawImage(video, sx - srcW / 2, sy - srcH / 2, srcW, srcH, dx, dy, size, size);

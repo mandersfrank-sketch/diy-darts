@@ -42,19 +42,54 @@
   const FAV = [20, 16, 8, 18, 12, 10, 4, 2, 14, 6, 25, 1];
   const finRank = (d) => { const i = FAV.indexOf(d.seg); return i >= 0 ? i : 20 + (20 - d.seg); };
   const coCache = new Map();
-  function checkout(rem, dartsLeft, doubleOut) {
-    if (doubleOut === undefined) doubleOut = true;
-    if (rem <= 0 || (rem === 1 && doubleOut) || rem > 180 || dartsLeft <= 0) return null;
-    const key = rem + '|' + dartsLeft + '|' + doubleOut;
-    if (coCache.has(key)) return coCache.get(key);
+
+  // Standaard checkout-tabel (meest gebruikte finishes). 3 pijlen: 170–99 (bron: darts501.com-checkouttabel).
+  const CHART3 = {
+    170: 'T20 T20 BULL', 167: 'T20 T19 BULL', 164: 'T20 T18 BULL', 161: 'T20 T17 BULL', 160: 'T20 T20 D20', 158: 'T20 T20 D19',
+    157: 'T20 T19 D20', 156: 'T20 T20 D18', 155: 'T20 T19 D19', 154: 'T20 T18 D20', 153: 'T20 T19 D18', 152: 'T20 T20 D16',
+    151: 'T20 T17 D20', 150: 'T20 T18 D18', 149: 'T20 T19 D16', 148: 'T20 T16 D20', 147: 'T20 T17 D18', 146: 'T20 T18 D16',
+    145: 'T20 T15 D20', 144: 'T20 T20 D12', 143: 'T20 T17 D16', 142: 'T20 T14 D20', 141: 'T20 T19 D12', 140: 'T20 T16 D16',
+    139: 'T19 T14 D20', 138: 'T20 T18 D12', 137: 'T19 T16 D16', 136: 'T20 T20 D8', 135: 'T20 T17 D12', 134: 'T20 T14 D16',
+    133: 'T20 T19 D8', 132: 'T20 T16 D12', 131: 'T20 T13 D16', 130: 'T20 T20 D5', 129: 'T19 T16 D12', 128: 'T18 T14 D16',
+    127: 'T20 T17 D8', 126: 'T19 T19 D6', 125: '25 T20 D20', 124: 'T20 T16 D8', 123: 'T19 T16 D9', 122: 'T18 T20 D4',
+    121: 'T17 T10 D20', 120: 'T20 20 D20', 119: 'T19 T10 D16', 118: 'T20 18 D20', 117: 'T20 17 D20', 116: 'T20 16 D20',
+    115: 'T20 15 D20', 114: 'T20 14 D20', 113: 'T20 13 D20', 112: 'T20 12 D20', 111: 'T20 19 D16', 110: 'T20 18 D16',
+    109: 'T19 20 D16', 108: 'T20 16 D16', 107: 'T19 18 D16', 106: 'T20 14 D16', 105: 'T19 16 D16', 104: 'T18 18 D16',
+    103: 'T20 3 D20', 102: 'T20 10 D16', 101: 'T20 1 D20', 99: 'T19 10 D16',
+  };
+  // 2 pijlen: 100–61 (zelfde bron), plus de bull-finishes 101/104/107/110
+  const CHART2 = {
+    110: 'T20 BULL', 107: 'T19 BULL', 104: 'T18 BULL', 101: 'T17 BULL',
+    100: 'T20 D20', 98: 'T20 D19', 97: 'T19 D20', 96: 'T20 D18', 95: 'T19 D19', 94: 'T18 D20', 93: 'T19 D18', 92: 'T20 D16',
+    91: 'T17 D20', 90: 'T20 D15', 89: 'T19 D16', 88: 'T16 D20', 87: 'T17 D18', 86: 'T18 D16', 85: 'T15 D20', 84: 'T20 D12',
+    83: 'T17 D16', 82: 'T14 D20', 81: 'T19 D12', 80: 'T20 D10', 79: 'T19 D11', 78: 'T18 D12', 77: 'T19 D10', 76: 'T20 D8',
+    75: 'T17 D12', 74: 'T14 D16', 73: 'T19 D8', 72: 'T16 D12', 71: 'T13 D16', 70: 'T10 D20', 69: 'T15 D12', 68: 'T20 D4',
+    67: 'T17 D8', 66: 'T10 D18', 65: 'T19 D4', 64: 'T16 D8', 63: 'T13 D12', 62: 'T10 D16', 61: 'T15 D8',
+  };
+  // 60 en lager: single + een "fijne" double (D20, D16, D8, D4…), zoals 43 = 3 · D20
+  const LOW41 = { 41: '9 D16', 42: '10 D16', 43: '3 D20', 44: '4 D20', 45: '13 D16', 46: '6 D20', 47: '15 D16', 48: '16 D16', 49: '17 D16',
+    51: '19 D16', 52: '20 D16', 53: '13 D20', 54: '14 D20', 55: '15 D20', 56: '16 D20', 57: '17 D20', 58: '18 D20', 59: '19 D20', 60: '20 D20' };
+  function lowRoute(rem) {
+    if (rem === 50) return ['BULL'];
+    if (LOW41[rem]) return LOW41[rem].split(' ');
+    if (rem <= 40 && rem % 2 === 0) return ['D' + rem / 2];
+    if (rem > 60) return null;
+    const prefer = rem > 40 ? [40, 32] : [32, 16, 8, 4, 2];
+    for (const dv of prefer) { const x = rem - dv; if (x >= 1 && x <= 20) return [String(x), 'D' + dv / 2]; }
+    for (const dv of [40, 36, 32, 24, 20, 16, 12, 8, 4, 2]) { const x = rem - dv; if (x >= 1 && x <= 20) return [String(x), 'D' + dv / 2]; }
+    return null;
+  }
+  function checkoutAlgo(rem, dartsLeft, doubleOut) {
+    // reserve: rekenkundig zoeken (voor single out en rare gevallen)
     const finishers = doubleOut ? ALL.filter((d) => d.mult === 2) : ALL;
     const byVal = new Map();
     finishers.forEach((d) => { const c = byVal.get(d.value); if (!c || finRank(d) < finRank(c)) byVal.set(d.value, d); });
+    const risk = (d) => (d.mult === 1 ? 0 : d.mult === 3 ? 3 : 5) + (d.seg === 25 ? 2 : 0);
     let best = null;
     const consider = (setup) => {
       const f = byVal.get(rem - sum(setup));
       if (!f) return;
-      const score = setup.length * 1000 + finRank(f) * 10 + setup.reduce((s, d) => s + setupRank.get(d.label), 0) * 0.1;
+      const score = setup.length * 1000 + setup.reduce((a, d) => a + risk(d), 0) * 20 + finRank(f) * 10 + setup.reduce((a, d) => a + setupRank.get(d.label), 0) * 0.1;
       if (!best || score < best.score) best = { score, darts: setup.concat([f]) };
     };
     for (let n = 1; n <= dartsLeft && !best; n++) {
@@ -62,7 +97,21 @@
       else if (n === 2) ALL.forEach((a) => consider([a]));
       else ALL.forEach((a) => ALL.forEach((b) => { if (setupRank.get(a.label) <= setupRank.get(b.label)) consider([a, b]); }));
     }
-    const res = best ? best.darts.map((d) => d.label) : null;
+    return best ? best.darts.map((d) => d.label) : null;
+  }
+  function checkout(rem, dartsLeft, doubleOut) {
+    if (doubleOut === undefined) doubleOut = true;
+    if (rem <= 0 || (rem === 1 && doubleOut) || rem > 180 || dartsLeft <= 0) return null;
+    const key = rem + '|' + dartsLeft + '|' + doubleOut;
+    if (coCache.has(key)) return coCache.get(key);
+    let res = null;
+    if (doubleOut) {
+      const low = lowRoute(rem);
+      if (low && low.length <= dartsLeft) res = low;
+      else if (dartsLeft >= 2 && CHART2[rem]) res = CHART2[rem].split(' ');
+      else if (dartsLeft >= 3 && CHART3[rem]) res = CHART3[rem].split(' ');
+      else if (rem <= 170) res = checkoutAlgo(rem, dartsLeft, true);
+    } else res = checkoutAlgo(rem, dartsLeft, false);
     coCache.set(key, res);
     return res;
   }
@@ -167,13 +216,21 @@
     result: legResult,
   };
   const avg = (st) => (st.darts ? (st.pts / st.darts) * 3 : 0);
+  const BOGEY = new Set([159, 162, 163, 165, 166, 168, 169]);
+  const SCORE_AIMS = ['T20', 'T19', 'T18', 'T17', 'T16', 'T15', '25'].concat(Array.from({ length: 20 }, (_, i) => String(20 - i)));
   function x01Aim(rem, left, dbl) {
     const co = checkout(rem, left, dbl);
     if (co) return co[0];
-    if (rem > 60) return 'T20';
-    if (!dbl) return rem > 20 ? 'T20' : String(rem);
-    for (const dv of [40, 32, 16, 36, 24, 20, 8, 12]) { const x = rem - dv; if (x >= 1 && x <= 20) return String(x); }
-    return rem > 40 ? '20' : 'D' + Math.floor(rem / 2);
+    if (!dbl) return rem > 60 ? 'T20' : rem > 20 ? 'T' + Math.min(20, Math.floor(rem / 3)) : String(rem);
+    // klein restant zonder finish met deze pijlen: laat een fijne double staan
+    if (rem <= 60) for (const dv of [40, 32, 16, 36, 24, 20, 8, 12, 4]) { const x = rem - dv; if (x >= 1 && x <= 20) return String(x); }
+    // scoren zonder te busten of op een bogey-getal te komen (ook als de pijl in de single valt)
+    const ok = (after) => after >= 2 && !BOGEY.has(after);
+    for (const a of SCORE_AIMS) {
+      const d = labelToDart(a), single = d.mult === 3 ? d.seg : d.value;
+      if (ok(rem - d.value) && rem - single >= 2) return a;
+    }
+    return String(Math.max(1, Math.min(20, rem - 2)));
   }
   function specOf(label) { const d = labelToDart(label); return { seg: d.seg, m: d.mult }; }
 
@@ -321,7 +378,7 @@
     next(s) {
       const p = s.p, r = s.rounds[s.rd[p]], pts = halvePts(r, s.turn);
       let say;
-      if (pts > 0) { s.score[p] += pts; say = String(pts); } else { s.score[p] = Math.floor(s.score[p] / 2); say = 'Gehalveerd!'; }
+      if (pts > 0) { s.score[p] += pts; say = String(pts); } else { s.score[p] = Math.ceil(s.score[p] / 2); say = 'Gehalveerd!'; }
       s.rd[p]++;
       const done = (i) => s.rd[i] >= s.rounds.length;
       if (s.sides.every((x, i) => done(i))) { finishByScore(s, s.score); return { ok: true, say, over: true }; }
@@ -631,23 +688,64 @@
   }
 
   // ---------- Bot ----------
-  // Spreiding (mm, standaardafwijking) per niveau. Gekalibreerd zodat het 501-gemiddelde ongeveer klopt.
-  const BOT_SIGMA = { 1: 24.7, 2: 18.9, 3: 15.1, 4: 13, 5: 10.5, 6: 8.9, 7: 7.7, 8: 6.2, 9: 5, 10: 4 };
-  // Gemeten 3-dart gemiddelde in 501 (simulatie, 300 legs per niveau)
-  const BOT_AVG = { 1: 30, 2: 40, 3: 50, 4: 60, 5: 70, 6: 80, 7: 90, 8: 100, 9: 110, 10: 119 };
+  // Net als DartCounter: 20 niveaus, elk met een eigen scoringskracht én een eigen double-kracht,
+  // plus een "eigen bot" waarbij je zelf gemiddelde en double-percentage kiest.
+  // Worpen hebben menselijke variatie: verticaal iets meer spreiding dan horizontaal, wisselende vorm
+  // en af en toe een losse pijl. De tabel hieronder is gekalibreerd met simulaties (zie tests/botcal.js).
+  // sig = spreiding (mm) bij scoren, dsig = spreiding (mm) op doubles, avg = 3-dart gem. 501, dbl = % raak per pijl op een double
+  const BOT_TABLE = {1:{avg:19.5,dbl:3.7,sig:27.75,dsig:38.24},
+    2:{avg:24.8,dbl:6,sig:27.75,dsig:28.74},
+    3:{avg:31.6,dbl:7.8,sig:22.26,dsig:24.46},
+    4:{avg:36.4,dbl:10.6,sig:19.28,dsig:21.22},
+    5:{avg:40.9,dbl:11.9,sig:17.96,dsig:19.28},
+    6:{avg:46.4,dbl:14,sig:14.67,dsig:18.07},
+    7:{avg:51.4,dbl:15.3,sig:13.44,dsig:16.24},
+    8:{avg:57.6,dbl:18.8,sig:12.51,dsig:14.48},
+    9:{avg:61.2,dbl:19.5,sig:10.86,dsig:13.64},
+    10:{avg:66.9,dbl:22,sig:9.97,dsig:12.5},
+    11:{avg:72.9,dbl:24,sig:8.74,dsig:11.76},
+    12:{avg:76.6,dbl:25.8,sig:7.59,dsig:11.29},
+    13:{avg:84,dbl:27.6,sig:6.56,dsig:10.3},
+    14:{avg:88.8,dbl:29.6,sig:5.71,dsig:9.82},
+    15:{avg:95.7,dbl:30.6,sig:5.03,dsig:9.32},
+    16:{avg:96,dbl:33.1,sig:4.86,dsig:8.79},
+    17:{avg:107,dbl:35.3,sig:4.02,dsig:8.1},
+    18:{avg:113,dbl:36.8,sig:3.49,dsig:7.8},
+    19:{avg:114.8,dbl:39.8,sig:3.26,dsig:7.37},
+    20:{avg:119.1,dbl:40.9,sig:2.98,dsig:7}};
+  const BOT_LEVELS = Object.keys(BOT_TABLE).map(Number);
+  const BOT_AVG = {}; BOT_LEVELS.forEach((l) => (BOT_AVG[l] = Math.round(BOT_TABLE[l].avg)));
+  function interp(key, val, out) {
+    const rows = BOT_LEVELS.map((l) => BOT_TABLE[l]).sort((a, b) => a[key] - b[key]);
+    if (val <= rows[0][key]) return rows[0][out];
+    for (let i = 1; i < rows.length; i++) if (val <= rows[i][key]) { const a = rows[i - 1], b = rows[i], t = (val - a[key]) / (b[key] - a[key]); return a[out] + t * (b[out] - a[out]); }
+    return rows[rows.length - 1][out];
+  }
+  // member.bot: 1..20 = niveau, 99 = eigen bot (member.botAvg, member.botDbl)
+  function botParams(m) {
+    const lvl = typeof m === 'number' ? m : m && m.bot;
+    if (lvl === 99 && m.botAvg) return { sig: interp('avg', m.botAvg, 'sig'), dsig: interp('dbl', m.botDbl || 25, 'dsig') };
+    const row = BOT_TABLE[Math.max(1, Math.min(20, lvl || 10))];
+    return { sig: row.sig, dsig: row.dsig };
+  }
+  function botLabel(m) { return m.bot === 99 ? `Eigen bot (~${m.botAvg} gem., ${m.botDbl}% doubles)` : `Bot ${m.bot} (~${BOT_AVG[m.bot] || '?'} gem., ${Math.round(BOT_TABLE[m.bot] ? BOT_TABLE[m.bot].dbl : 0)}% doubles)`; }
   function gauss(R) { let u = 0, v = 0; while (u === 0) u = R(); while (v === 0) v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
-  function botThrow(label, level, R) {
+  function botThrowP(label, P, R) {
     R = R || Math.random;
-    const sig = BOT_SIGMA[level] || 25;
     let aim;
     if (label === 'MIS') aim = [0, 240];
     else { const d = labelToDart(label); aim = G.positionFor(d.seg, d.mult) || [0, 0]; }
-    const x = aim[0] + gauss(R) * sig, y = aim[1] + gauss(R) * sig;
+    const isDbl = /^D/.test(label) || label === 'BULL';
+    let sig = isDbl ? P.dsig : P.sig;
+    sig *= Math.exp(gauss(R) * 0.12);           // vorm wisselt per pijl een beetje
+    if (R() < 0.02) sig *= 2.5;                  // af en toe een losse pijl
+    const x = aim[0] + gauss(R) * sig, y = aim[1] + gauss(R) * sig * 1.15; // verticaal iets meer spreiding
     const s = G.score(x, y);
     return { seg: s.seg, mult: s.mult, value: s.value, label: s.label, x, y, bot: true };
   }
+  function botThrow(label, member, R) { return botThrowP(label, botParams(member), R); }
 
-  const api = { Engine, RULES, GAME_NAMES, summarize, checkout, labelToDart, botThrow, BOT_SIGMA, BOT_AVG, colourOf, rng };
+  const api = { Engine, RULES, GAME_NAMES, summarize, checkout, labelToDart, botThrow, botThrowP, botParams, botLabel, BOT_TABLE, BOT_LEVELS, BOT_AVG, colourOf, rng };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Games = api;
 })(typeof window !== 'undefined' ? window : globalThis);

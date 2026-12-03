@@ -53,7 +53,8 @@ Klik **Deploy**. Na ongeveer 20 seconden krijg je een link, bijvoorbeeld `https:
 
 1. Zet de telefoon **stevig vast** (statief of houder), op ongeveer 1 tot 1,5 m van het bord, iets schuin van onder of van opzij, zodat hij niet in de weg zit en het hele bord in beeld heeft. Als de telefoon beweegt, moet je opnieuw kalibreren.
 2. Kies **4, 9 of 17 punten** (9 is de aanrader) en tik ze aan in de volgorde die de balk bovenin aangeeft. Meer punten = nauwkeuriger. Bij 9/17 punten wijst een rode streep een punt aan dat niet klopt met de rest.
-3. Versleep de 4 punten tot de groene lijnen precies op de draden liggen. Slepen gaat expres langzaam, en het vergrootglas helpt je om precies te mikken. Klik daarna **Kalibratie opslaan**.
+3. **Zoom eerst in** (🔍 Zoom) tot het bord met een klein randje het beeld vult, en kies de hoogste camera-resolutie die soepel loopt. Meer pixels per ring = nauwkeuriger bij triple en double.
+4. Versleep de punten tot de groene lijnen precies op de draden liggen. Slepen gaat expres langzaam, en het vergrootglas helpt je om precies te mikken. Klik daarna **Kalibratie opslaan**.
 4. Het bord moet leeg zijn als je opslaat. Wacht op "✅ Klaar, gooi maar!".
 
 ## Spellen
@@ -68,7 +69,8 @@ Klik **Deploy**. Na ongeveer 20 seconden krijg je een link, bijvoorbeeld `https:
 | Shanghai | 7 of 20 rondes, Shanghai = direct gewonnen |
 | 121 checkout | start op 121, 3/6/9 pijlen per poging; uit = 1 hoger; bij mis: blijven, 1 lager of terug naar 121 |
 
-**Bot:** niveau 1 t/m 10 (gemiddelde ongeveer 30 t/m 120 in 501, gemeten met een simulatie). De bot gooit zelf op het scherm.
+**Bot:** 20 niveaus zoals bij DartCounter: elk niveau heeft een eigen scoringskracht (ongeveer 20 t/m 120 gemiddeld in 501) én een eigen double-kracht (ongeveer 4% t/m 41% raak per pijl op een double). Kies **Eigen bot…** om zelf het gemiddelde en het double-percentage in te stellen. De bot gooit met menselijke variatie: wisselende vorm, af en toe een losse pijl, en hij vermijdt busts en bogey-getallen.
+**Uitgooisuggesties:** volgens de standaard checkout-tabel (bijv. 43 = 3 · D20, 121 = T17 · T10 · D20), afgestemd op hoeveel pijlen je nog hebt.
 **Teams:** zet "In teams spelen" aan en kies per speler een team. Bots kunnen ook in een team.
 
 ## Spelers & statistieken

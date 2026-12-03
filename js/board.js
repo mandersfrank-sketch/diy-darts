@@ -98,7 +98,7 @@
       if (!eng || eng.state.phase !== 'play' || !eng.thrower.bot) return;
       if (document.querySelector('.modal.show')) { scheduleBot(); return; }
       if (eng.full) { doNext(); return; }
-      handle(eng.dart(Games.botThrow(eng.aim(), eng.thrower.bot)));
+      handle(eng.dart(Games.botThrow(eng.aim(), eng.thrower)));
     }, eng.full ? 1600 : slow ? 1500 : 900);
   }
 
@@ -233,7 +233,7 @@
       };
     });
   }
-  const BOT_LEVELS = Object.keys(Games.BOT_AVG).map(Number);
+  const BOT_LEVELS = Games.BOT_LEVELS;
   function renderSaved() {
     const box = $('savedPlayers'); box.innerHTML = '';
     const inGame = new Set(setup.players.map((p) => (p.name || '').trim().toLowerCase()));
@@ -263,13 +263,27 @@
     setup.players.forEach((pl, i) => {
       const row = document.createElement('div'); row.className = 'prow';
       row.innerHTML = `<input type="text" value="${esc(pl.name)}" placeholder="Naam">
-        <select class="ptype"><option value="0" ${!pl.bot ? 'selected' : ''}>Mens</option>${BOT_LEVELS.map((l) => `<option value="${l}" ${pl.bot === l ? 'selected' : ''}>Bot ${l} (~${Games.BOT_AVG[l]} gem.)</option>`).join('')}</select>
+        <select class="ptype"><option value="0" ${!pl.bot ? 'selected' : ''}>Mens</option>${BOT_LEVELS.map((l) => `<option value="${l}" ${pl.bot === l ? 'selected' : ''}>Bot ${l} · ~${Games.BOT_AVG[l]} gem. · ${Math.round(Games.BOT_TABLE[l].dbl)}% doubles</option>`).join('')}<option value="99" ${pl.bot === 99 ? 'selected' : ''}>Eigen bot…</option></select>
         <select class="pteam" style="${setup.teams ? '' : 'display:none'}">${[1, 2, 3, 4].map((t) => `<option value="${t}" ${pl.team === t ? 'selected' : ''}>Team ${t}</option>`).join('')}</select>
         <button class="ghost">✕</button>`;
       const [inp, type, team, del] = row.children;
+      if (pl.bot === 99) {
+        const cb = document.createElement('div'); cb.className = 'custombot';
+        cb.innerHTML = `<label>Gemiddelde <input type="number" min="20" max="120" step="1" value="${pl.botAvg || 60}"></label>
+          <label>Doubles raak % <input type="number" min="3" max="45" step="1" value="${pl.botDbl || 20}"></label>`;
+        const [a, d] = cb.querySelectorAll('input');
+        if (!pl.botAvg) { pl.botAvg = 60; pl.botDbl = 20; }
+        a.onchange = () => { pl.botAvg = Math.max(20, Math.min(120, +a.value || 60)); a.value = pl.botAvg; };
+        d.onchange = () => { pl.botDbl = Math.max(3, Math.min(45, +d.value || 20)); d.value = pl.botDbl; };
+        setTimeout(() => row.after(cb));
+      }
       inp.oninput = () => (pl.name = inp.value);
       inp.onchange = () => renderSaved();
-      type.onchange = () => { pl.bot = +type.value; if (pl.bot && (!pl.name || pl.name === 'Speler ' + (i + 1))) { pl.name = 'Bot ' + pl.bot; inp.value = pl.name; } };
+      type.onchange = () => {
+        pl.bot = +type.value;
+        if (pl.bot && (!pl.name || /^(Speler \d+|Bot( \d+)?|Eigen bot)$/.test(pl.name))) { pl.name = pl.bot === 99 ? 'Eigen bot' : 'Bot ' + pl.bot; }
+        renderPlayers();
+      };
       team.onchange = () => { pl.team = +team.value; teamInfo(); };
       del.onclick = () => { if (setup.players.length > 1) { setup.players.splice(i, 1); renderPlayers(); } };
       box.appendChild(row);
@@ -283,16 +297,17 @@
   }
   $('teamsOn').onchange = () => { setup.teams = $('teamsOn').checked; if (setup.teams) setup.players.forEach((p, i) => { if (!p.team) p.team = (i % 2) + 1; }); renderPlayers(); };
   $('addPlayer').onclick = () => { if (setup.players.length < 8) { setup.players.push({ name: 'Speler ' + (setup.players.length + 1), bot: 0, team: (setup.players.length % 2) + 1 }); renderPlayers(); } };
-  $('addBot').onclick = () => { if (setup.players.length < 8) { setup.players.push({ name: 'Bot 5', bot: 5, team: (setup.players.length % 2) + 1 }); renderPlayers(); } };
+  $('addBot').onclick = () => { if (setup.players.length < 8) { setup.players.push({ name: 'Bot 10', bot: 10, team: (setup.players.length % 2) + 1 }); renderPlayers(); } };
 
   function buildSides(withIds) {
-    const pls = setup.players.map((p, i) => ({ name: (p.name || '').trim() || 'Speler ' + (i + 1), bot: p.bot || 0, team: p.team || 1 }));
+    const pls = setup.players.map((p, i) => ({ name: (p.name || '').trim() || 'Speler ' + (i + 1), bot: p.bot || 0, botAvg: p.botAvg, botDbl: p.botDbl, team: p.team || 1 }));
     if (withIds) pls.forEach((p) => { if (!p.bot) p.pid = Store.ensurePlayer(p.name).id; });
-    if (!setup.teams) return pls.map((p) => ({ name: p.name, members: [{ name: p.name, bot: p.bot, pid: p.pid }] }));
+    const mem = (p) => ({ name: p.name, bot: p.bot, pid: p.pid, botAvg: p.botAvg, botDbl: p.botDbl });
+    if (!setup.teams) return pls.map((p) => ({ name: p.name, members: [mem(p)] }));
     const teams = [];
     [1, 2, 3, 4].forEach((t) => {
       const ms = pls.filter((p) => p.team === t);
-      if (ms.length) teams.push({ name: ms.map((m) => m.name).join(' & '), members: ms.map((m) => ({ name: m.name, bot: m.bot, pid: m.pid })) });
+      if (ms.length) teams.push({ name: ms.map((m) => m.name).join(' & '), members: ms.map(mem) });
     });
     return teams;
   }
@@ -330,7 +345,8 @@
       const active = i === s.p && s.phase === 'play';
       const cur = sd.members[s.mi[i] % sd.members.length];
       const mem = sd.members.length > 1 ? `<div class="members">${sd.members.map((m) => (m === cur && active ? `<b>${esc(m.name)}</b>` : esc(m.name))).join(' · ')}</div>` : '';
-      const bot = sd.members.length === 1 && sd.members[0].bot ? `<span class="badge">BOT ${sd.members[0].bot}</span>` : '';
+      const bm = sd.members.length === 1 && sd.members[0].bot ? sd.members[0] : null;
+      const bot = bm ? `<span class="badge">${bm.bot === 99 ? 'BOT ~' + bm.botAvg : 'BOT ' + bm.bot}</span>` : '';
       return `<div class="player ${active ? 'active' : ''}">
         <div><div class="name">${esc(sd.name)}${bot}</div>${mem}<div class="meta">${esc(v.rows[i].small || '')}</div></div>
         <div class="left">${v.rows[i].big}</div></div>`;
